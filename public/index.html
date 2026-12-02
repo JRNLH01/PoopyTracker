@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f3ed">
+  <title>Poopy · Your daily log</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="/">poopy<span>.</span></a>
+    <nav><a href="#dashboard">Dashboard</a><a href="#leaderboard">Leaderboard</a></nav>
+    <div class="account"><span id="userLabel"></span><button id="logoutBtn" class="text-button hidden">Log out</button><button id="loginNav" class="button button-dark">Sign in</button></div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-copy"><p class="eyebrow">YOUR GUT, IN PLAIN SIGHT</p><h1>A little log.<br><span>A lot of insight.</span></h1><p class="hero-sub">Keep track of your bathroom habits, spot patterns over time, and get to know your normal.</p>
+        <div class="hero-actions"><button class="button button-dark" id="heroLog">Log a poop <span aria-hidden="true">↗</span></button><a class="quiet-link" href="#dashboard">Explore your stats</a></div>
+      </div>
+      <div class="hero-art" aria-label="Abstract illustration of a notepad and check marks"><div class="paper"><div class="paper-top"><span>DAILY NOTES</span><span>№ 001</span></div><div class="paper-line"><b>Today</b><i></i></div><div class="paper-line"><b>Yesterday</b><i></i></div><div class="paper-line"><b>This week</b><i></i></div><div class="paper-stamp">ALL<br>GOOD</div></div><div class="sun-shape"></div><span class="art-caption">A healthier habit starts with noticing.</span></div>
+    </section>
+    <section class="auth-panel hidden" id="authPanel">
+      <div class="section-head"><div><p class="eyebrow">YOUR PRIVATE SPACE</p><h2 id="authTitle">Welcome back</h2></div><button class="text-button" id="closeAuth">Close</button></div>
+      <div class="auth-tabs"><button class="active" data-mode="login">Sign in</button><button data-mode="register">Create account</button></div>
+      <form id="authForm"><label>Username<input name="username" required minlength="3" maxlength="20" autocomplete="username" placeholder="e.g. dailyregular"></label><label>Password<input name="password" type="password" required minlength="10" maxlength="72" autocomplete="current-password" placeholder="At least 10 characters"></label><p class="hint">Usernames are public on the leaderboard. Your logs and health details stay private.</p><button class="button button-dark" type="submit" id="authSubmit">Sign in</button><p class="form-error" id="authError"></p></form>
+    </section>
+    <section class="dashboard section" id="dashboard">
+      <div class="section-head"><div><p class="eyebrow">THE BIG PICTURE</p><h2>Your poop report</h2><p class="muted">Your stats are private and only visible to you.</p></div><button class="button button-dark" id="addLog">＋ Log an entry</button></div>
+      <div class="period-bar"><div class="periods" id="periods"><button data-period="day">Today</button><button data-period="week" class="active">7 days</button><button data-period="month">30 days</button><button data-period="six">6 months</button><button data-period="year">1 year</button><button data-period="custom">Custom</button></div><div id="customDates" class="custom-dates hidden"><input type="date" id="fromDate" aria-label="Start date"><span>to</span><input type="date" id="toDate" aria-label="End date"><button class="button button-small" id="applyDates">Apply</button></div></div>
+      <div class="stats-grid">
+        <article class="stat-card stat-feature"><p>POOPS LOGGED</p><strong id="totalStat">—</strong><span id="periodLabel">In the last 7 days</span><div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+        <article class="stat-card"><p>AVERAGE DIFFICULTY</p><strong id="difficultyStat">—</strong><span>Out of 10 · optional answers</span></article>
+        <article class="stat-card"><p>WATERY ENTRIES</p><strong id="wateryStat">—</strong><span>Of logs with consistency recorded</span></article>
+        <article class="stat-card"><p>FORMED ENTRIES</p><strong id="formedStat">—</strong><span>Of logs with consistency recorded</span></article>
+      </div>
+      <div class="content-grid">
+        <article class="panel"><div class="panel-head"><div><p class="eyebrow">YOUR HISTORY</p><h3>Recent entries</h3></div><span class="muted" id="entryCount">0 entries</span></div><div id="logsList" class="logs-list"><div class="empty-state">Sign in to start building your history.</div></div></article>
+        <article class="panel insight-panel"><p class="eyebrow">A QUICK CHECK-IN</p><h3>Consistency tells a story.</h3><p>Tracking how often you go and what your stools are like can help you notice changes in your routine. Your answers are optional, so log only what feels useful.</p><div class="insight-rule"></div><p class="small-note">Poopy is a personal tracking tool, not a medical diagnosis. If you notice persistent changes or concerning symptoms, speak with a healthcare professional.</p></article>
+      </div>
+    </section>
+    <section class="leaderboard-section section" id="leaderboard"><div class="section-head"><div><p class="eyebrow">A LITTLE FRIENDLY COMPETITION</p><h2>The regulars board</h2><p class="muted">Counts only. Your log details stay yours.</p></div></div>
+      <div class="leaderboard panel"><div class="leader-tabs" id="leaderTabs"><button class="active" data-period="week">This week</button><button data-period="month">This month</button><button data-period="year">This year</button></div><div id="leaderRows"><div class="empty-state">Sign in to view the leaderboard.</div></div><p class="leader-foot">Leaderboard shows the 20 highest log counts in a rolling period. Be kind to your gut and each other.</p></div>
+    </section>
+    <footer><a class="wordmark" href="/">poopy<span>.</span></a><p>Track gently. Notice patterns. Take care.</p><span>© 2026 Poopy</span></footer>
+  </main>
+  <dialog id="logDialog"><form id="logForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow">ADD TO YOUR HISTORY</p><h2 id="dialogTitle">Log a poop</h2></div><button type="button" class="close-button" id="closeDialog" aria-label="Close">×</button></div>
+    <label>Date and time<input type="datetime-local" name="loggedAt" id="loggedAt" required></label>
+    <div class="optional-heading"><span>OPTIONAL DETAILS</span><small>Skip anything you don't want to answer.</small></div>
+    <label>How difficult was it?<div class="range-labels"><span>Easy</span><span>Very difficult</span></div><input type="range" name="difficulty" min="1" max="10" value="1" id="difficultyInput"><output id="difficultyValue">1 / 10</output></label>
+    <label>How long did it take?<select name="duration"><option value="">Prefer not to say</option><option value="1-3m">1–3 minutes</option><option value="3-5m">3–5 minutes</option><option value="5-10m">5–10 minutes</option><option value="10-15m">10–15 minutes</option><option value="15m+">15+ minutes</option></select></label>
+    <label>Consistency<select name="consistency"><option value="">Prefer not to say</option><option value="watery">Watery</option><option value="soft">Soft</option><option value="formed">Formed</option><option value="hard">Hard</option></select></label>
+    <label>Notes <span class="muted">(optional)</span><textarea name="notes" maxlength="300" rows="2" placeholder="Anything you want to remember?"></textarea></label>
+    <p class="form-error" id="logError"></p><div class="dialog-actions"><button type="button" class="text-button danger hidden" id="deleteLog">Delete entry</button><button type="button" class="button button-light" id="cancelLog">Cancel</button><button type="submit" class="button button-dark" id="saveLog">Save entry</button></div>
+  </form></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body></html>
