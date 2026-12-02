@@ -13,3 +13,6 @@
 .password-wrap input[type="password"]::-ms-reveal{display:none}
 .button:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .button:disabled:hover{transform:none}
+.hero-art{height:370px;flex-direction:column;gap:16px}
+.art-caption{position:relative;inset:auto;z-index:2;text-align:center}
+.paper{width:min(270px,calc(100vw - 56px))}
