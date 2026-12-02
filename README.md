@@ -1,6 +1,6 @@
 # Poopy
 
-A small, private-by-default poop tracker built with Node.js, Express and PostgreSQL. Includes username/password accounts, optional log details, editable/deletable entries, date-range stats and weekly/monthly/yearly leaderboards.
+A small, private-by-default poop tracker built with Node.js, Express and PostgreSQL. Includes username/password accounts with confirmation and visibility toggles, optional log details, editable/deletable entries, date-range stats, leaderboards, accepted-friend tracker sharing and TXT/XLSX exports.
 
 ## Run locally
 
@@ -20,7 +20,7 @@ Tables are created automatically at startup.
 
 ## What is included
 
-- Username and password registration/login. Usernames: 3–20 letters, numbers or underscores. Passwords: 10–72 characters.
+- Username and password registration/login. Registration requires retyping the password; password fields include a show/hide control. Usernames: 3–20 letters, numbers or underscores. Passwords: 10–72 characters.
 - Password hashing with bcrypt (12 rounds).
 - Secure, HTTP-only, SameSite=Strict session cookies; `Secure` cookies in production.
 - Session-backed CSRF token for state-changing requests.
@@ -28,6 +28,8 @@ Tables are created automatically at startup.
 - Each poop is one log. Optional difficulty, duration, consistency and notes.
 - Users can edit or delete only their own entries.
 - Private date-range statistics and public leaderboard counts only.
+- Friend requests by username. A request must be accepted before either person can view the other's recent tracker entries. Either person can remove the friendship to revoke access.
+- TXT and real XLSX exports for the currently selected date range.
 - Rolling 7-day, 1-month and 1-year leaderboards.
 
 ## Product notes / before public launch
@@ -37,5 +39,10 @@ Tables are created automatically at startup.
 - The app stores timestamps as UTC and displays them in the browser's local timezone.
 - Add email verification, password reset, account deletion/export, privacy policy and abuse monitoring before opening registration widely.
 - Consider adding a configurable display name and leaderboard opt-out. Current leaderboard exposes usernames and counts only.
+- Friend sharing reveals a friend's log timestamps, optional details and notes to accepted friends. Users should keep notes appropriate for sharing; add per-field sharing controls or a privacy toggle before a wider public launch.
 - For medical privacy, avoid collecting identifying health details in notes. Keep notes short and optional.
 - Set a strong unique `SESSION_SECRET`; never commit `.env`.
+
+
+### Monthly summary exports
+TXT and XLSX exports group poop counts by calendar year and month (for example, Year: 2026, January: X, February: Y), including zero-count months within the selected date range. The XLSX file has a Monthly summary sheet and a separate Detailed logs sheet. Month grouping and timestamps use UTC.
