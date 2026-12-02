@@ -20,7 +20,7 @@ Tables are created automatically at startup.
 
 ## What is included
 
-- Username and password registration/login. Registration requires retyping the password; password fields include a show/hide control. Usernames: 3–20 letters, numbers or underscores. Passwords: 10–72 characters.
+- Username and password registration/login. Registration requires retyping the password; password fields have icon-only show/hide controls. Usernames: 3–20 letters, numbers or underscores. Passwords: 10–72 characters.
 - Password hashing with bcrypt (12 rounds).
 - Secure, HTTP-only, SameSite=Strict session cookies; `Secure` cookies in production.
 - Session-backed CSRF token for state-changing requests.

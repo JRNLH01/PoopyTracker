@@ -23,6 +23,8 @@ function updateAccount(){
   $("#userLabel").textContent=currentUser?`Hi, ${currentUser.username}`:"";
   $("#logoutBtn").classList.toggle("hidden",!currentUser);
   $("#loginNav").classList.toggle("hidden",!!currentUser);
+  $("#exportTxt").disabled=!currentUser;
+  $("#exportXlsx").disabled=!currentUser;
 }
 function renderLoggedOut(){
   $("#totalStat").textContent="—";$("#difficultyStat").textContent="—";$("#wateryStat").textContent="—";$("#formedStat").textContent="—";
@@ -104,7 +106,10 @@ document.querySelectorAll("#leaderTabs button").forEach(b=>b.addEventListener("c
 
 // Password visibility controls are explicit and local to the current form.
 document.querySelectorAll('.password-toggle').forEach(btn=>btn.addEventListener('click',()=>{
-  const input=document.getElementById(btn.dataset.toggle);const showing=input.type==='text';input.type=showing?'password':'text';btn.textContent=showing?'Show':'Hide';
+  const input=document.getElementById(btn.dataset.toggle),showing=input.type==='text';
+  input.type=showing?'password':'text';
+  btn.setAttribute('aria-pressed',String(!showing));
+  btn.setAttribute('aria-label',`${showing?'Show':'Hide'} ${input.name==='confirmPassword'?'confirmation password':'password'}`);
 }));
 async function loadFriends(){
   if(!currentUser)return;
