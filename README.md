@@ -18,15 +18,6 @@ A small, private-by-default poop tracker built with Node.js, Express and Postgre
 
 Tables are created automatically at startup.
 
-## Deploy to Render
-
-1. Push this folder to a GitHub repository.
-2. In Render, choose **New → Blueprint** and connect the repository.
-3. Render reads `render.yaml`, provisions the web service and PostgreSQL database, and generates `SESSION_SECRET`.
-4. Wait for the deploy to finish, then open the generated `onrender.com` URL.
-
-The included Blueprint uses paid Render plans. Change the plan fields in `render.yaml` to a currently available plan if needed. A persistent PostgreSQL database is required; do not use SQLite or the web service filesystem for user records.
-
 ## What is included
 
 - Username and password registration/login. Usernames: 3–20 letters, numbers or underscores. Passwords: 10–72 characters.

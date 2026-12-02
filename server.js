@@ -7,6 +7,7 @@ const bcrypt = require("bcryptjs");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const crypto = require("crypto");
+const ExcelJS = require("exceljs");
 const path = require("path");
 
 const app = express();
@@ -59,6 +60,19 @@ async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS poop_logs_user_time_idx ON poop_logs(user_id, logged_at DESC);
     CREATE INDEX IF NOT EXISTS poop_logs_time_idx ON poop_logs(logged_at DESC);
+    CREATE TABLE IF NOT EXISTS friendships (
+      id BIGSERIAL PRIMARY KEY,
+      user_low BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_high BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      requested_by BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (user_low < user_high),
+      UNIQUE(user_low,user_high)
+    );
+    CREATE INDEX IF NOT EXISTS friendships_low_idx ON friendships(user_low,status);
+    CREATE INDEX IF NOT EXISTS friendships_high_idx ON friendships(user_high,status);
   `);
 }
 function csrf(req, res, next) {
@@ -80,6 +94,8 @@ app.get("/api/session", (req, res) => {
 app.post("/api/auth/register", csrf, async (req, res) => {
   const username = String(req.body.username || "").trim();
   const password = String(req.body.password || "");
+  const confirmPassword = String(req.body.confirmPassword || "");
+  if (password !== confirmPassword) return res.status(400).json({ error: "Passwords do not match." });
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Username must be 3–20 characters using letters, numbers or underscores." });
   if (password.length < 10 || password.length > 72) return res.status(400).json({ error: "Password must be 10–72 characters." });
   try {
@@ -187,6 +203,127 @@ app.get("/api/leaderboard", auth, async (req, res) => {
     GROUP BY u.id,u.username ORDER BY total DESC,u.username ASC LIMIT 20`, [interval]);
   res.json({ period, entries: result.rows });
 });
+
+// Friend requests require explicit acceptance before any tracker data is shared.
+app.get("/api/friends", auth, async (req, res) => {
+  const uid = req.session.userId;
+  const result = await pool.query(`
+    SELECT f.id, f.status, f.requested_by,
+      CASE WHEN f.user_low=$1 THEN f.user_high ELSE f.user_low END AS other_id,
+      u.username
+    FROM friendships f
+    JOIN users u ON u.id = CASE WHEN f.user_low=$1 THEN f.user_high ELSE f.user_low END
+    WHERE (f.user_low=$1 OR f.user_high=$1) AND f.status IN ('pending','accepted')
+    ORDER BY f.updated_at DESC`, [uid]);
+  res.json({
+    friends: result.rows.filter(r => r.status === 'accepted'),
+    incoming: result.rows.filter(r => r.status === 'pending' && String(r.requested_by) !== String(uid)),
+    outgoing: result.rows.filter(r => r.status === 'pending' && String(r.requested_by) === String(uid))
+  });
+});
+app.post("/api/friends/requests", auth, async (req, res) => {
+  const username = String(req.body.username || '').trim();
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Enter a valid username." });
+  const found = await pool.query("SELECT id,username FROM users WHERE LOWER(username)=LOWER($1)", [username]);
+  if (!found.rowCount) return res.status(404).json({ error: "That user could not be found." });
+  const other = found.rows[0]; const uid = Number(req.session.userId); const oid = Number(other.id);
+  if (uid === oid) return res.status(400).json({ error: "You cannot add yourself." });
+  const low = Math.min(uid, oid), high = Math.max(uid, oid);
+  const existing = await pool.query("SELECT * FROM friendships WHERE user_low=$1 AND user_high=$2", [low, high]);
+  if (existing.rowCount && existing.rows[0].status === 'accepted') return res.status(409).json({ error: "You are already friends." });
+  if (existing.rowCount && existing.rows[0].status === 'pending') return res.status(409).json({ error: "A friend request is already pending." });
+  await pool.query(`INSERT INTO friendships(user_low,user_high,requested_by,status)
+    VALUES($1,$2,$3,'pending') ON CONFLICT(user_low,user_high)
+    DO UPDATE SET requested_by=EXCLUDED.requested_by,status='pending',updated_at=NOW()`, [low,high,uid]);
+  res.status(201).json({ ok: true, message: `Friend request sent to ${other.username}.` });
+});
+app.patch("/api/friends/requests/:id", auth, async (req, res) => {
+  const action = req.body.action;
+  if (!['accept','reject'].includes(action)) return res.status(400).json({ error: "Choose accept or reject." });
+  const status = action === 'accept' ? 'accepted' : 'rejected';
+  const result = await pool.query(`UPDATE friendships SET status=$1,updated_at=NOW()
+    WHERE id=$2 AND status='pending' AND requested_by<>$3
+    AND (user_low=$3 OR user_high=$3) RETURNING id`, [status,req.params.id,req.session.userId]);
+  if (!result.rowCount) return res.status(404).json({ error: "Incoming request not found." });
+  res.json({ ok: true });
+});
+app.delete("/api/friends/:id", auth, async (req, res) => {
+  const result = await pool.query("DELETE FROM friendships WHERE id=$1 AND status='accepted' AND (user_low=$2 OR user_high=$2)", [req.params.id,req.session.userId]);
+  if (!result.rowCount) return res.status(404).json({ error: "Friend not found." });
+  res.json({ ok: true });
+});
+app.get("/api/friends/:id/logs", auth, async (req, res) => {
+  const relation = await pool.query(`SELECT 1 FROM friendships WHERE id=$1 AND status='accepted' AND (user_low=$2 OR user_high=$2)`, [req.params.id,req.session.userId]);
+  if (!relation.rowCount) return res.status(403).json({ error: "You need an accepted friendship to view this tracker." });
+  const friend = await pool.query(`SELECT CASE WHEN user_low=$1 THEN user_high ELSE user_low END AS friend_id FROM friendships WHERE id=$2`, [req.session.userId,req.params.id]);
+  const logs = await pool.query(`SELECT id,logged_at,difficulty,duration,consistency,notes FROM poop_logs WHERE user_id=$1 ORDER BY logged_at DESC LIMIT 200`, [friend.rows[0].friend_id]);
+  res.json({ logs: logs.rows });
+});
+function exportQueryDates(req) {
+  const from = req.query.from ? new Date(req.query.from) : new Date('2000-01-01T00:00:00Z');
+  const to = req.query.to ? new Date(req.query.to) : new Date();
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) throw new Error('Invalid date range.');
+  return [from,to];
+}
+async function fetchExportData(userId, dates) {
+  const result = await pool.query(
+    `SELECT logged_at,difficulty,duration,consistency,notes
+     FROM poop_logs WHERE user_id=$1 AND logged_at BETWEEN $2 AND $3
+     ORDER BY logged_at`, [userId, ...dates]
+  );
+  const counts = new Map();
+  for (const row of result.rows) {
+    const d = new Date(row.logged_at);
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const months = [];
+  const cursor = new Date(Date.UTC(dates[0].getUTCFullYear(), dates[0].getUTCMonth(), 1));
+  const last = new Date(Date.UTC(dates[1].getUTCFullYear(), dates[1].getUTCMonth(), 1));
+  while (cursor <= last) {
+    const year = cursor.getUTCFullYear(), month = cursor.getUTCMonth();
+    const key = `${year}-${String(month+1).padStart(2,'0')}`;
+    months.push({ year, monthName: cursor.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }), total: counts.get(key) || 0 });
+    cursor.setUTCMonth(cursor.getUTCMonth()+1);
+  }
+  return { logs: result.rows, months };
+}
+app.get('/api/export.txt', auth, async (req,res) => {
+  let dates; try { dates=exportQueryDates(req); } catch(e) { return res.status(400).json({error:e.message}); }
+  const { logs, months } = await fetchExportData(req.session.userId, dates);
+  const grouped = new Map();
+  for (const m of months) { if (!grouped.has(m.year)) grouped.set(m.year, []); grouped.get(m.year).push(`${m.monthName}: ${m.total}`); }
+  const summary = ['POOPY MONTHLY POOP COUNTER', `Username: ${req.session.username}`, `Selected period (UTC): ${dates[0].toISOString()} to ${dates[1].toISOString()}`, `Total entries: ${logs.length}`, ''];
+  for (const [year, lines] of grouped) summary.push(`Year: ${year}`, ...lines, '');
+  const details = ['DETAILED LOGS', ...logs.map((r,i)=>[
+    `${i+1}. ${new Date(r.logged_at).toISOString()}`, `Difficulty: ${r.difficulty ?? 'Not provided'}`,
+    `Duration: ${r.duration ?? 'Not provided'}`, `Consistency: ${r.consistency ?? 'Not provided'}`, `Notes: ${r.notes ?? ''}`
+  ].join('\n'))];
+  res.setHeader('Content-Type','text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition','attachment; filename="poopy-monthly-summary.txt"');
+  res.send([...summary, ...details].join('\n'));
+});
+app.get('/api/export.xlsx', auth, async (req,res) => {
+  let dates; try { dates=exportQueryDates(req); } catch(e) { return res.status(400).json({error:e.message}); }
+  const { logs, months } = await fetchExportData(req.session.userId, dates);
+  const workbook = new ExcelJS.Workbook(); workbook.creator='Poopy'; workbook.created=new Date();
+  const summary = workbook.addWorksheet('Monthly summary');
+  summary.columns=[{header:'Year',key:'year',width:12},{header:'Month',key:'month',width:18},{header:'Poop count',key:'total',width:16}];
+  summary.getRow(1).font={bold:true};
+  months.forEach(m=>summary.addRow({year:m.year,month:m.monthName,total:m.total}));
+  summary.addRow({year:'TOTAL',month:'Selected period',total:logs.length});
+  summary.views=[{state:'frozen',ySplit:1}];
+  const sheet=workbook.addWorksheet('Detailed logs');
+  sheet.columns=[{header:'Date and time (UTC)',key:'logged_at',width:26},{header:'Difficulty (1-10)',key:'difficulty',width:18},{header:'Duration',key:'duration',width:16},{header:'Consistency',key:'consistency',width:16},{header:'Notes',key:'notes',width:48}];
+  sheet.getRow(1).font={bold:true};
+  logs.forEach(r=>sheet.addRow({logged_at:new Date(r.logged_at).toISOString(),difficulty:r.difficulty,duration:r.duration,consistency:r.consistency,notes:r.notes}));
+  sheet.views=[{state:'frozen',ySplit:1}];
+  const buffer=await workbook.xlsx.writeBuffer();
+  res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition','attachment; filename="poopy-monthly-summary.xlsx"');
+  res.send(Buffer.from(buffer));
+});
+
 app.use(express.static(path.join(__dirname, "public"), { maxAge: production ? "1h" : 0 }));
 app.get("*", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 initDb().then(() => {

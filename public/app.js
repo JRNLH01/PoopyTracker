@@ -16,7 +16,7 @@ async function api(url, options={}) {
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
 async function init(){
   const s=await fetch("/api/session").then(r=>r.json()); csrfToken=s.csrfToken; currentUser=s.user;
-  updateAccount(); if(currentUser){await refresh();} else {renderLoggedOut();}
+  updateAccount(); if(currentUser){await refresh();await loadFriends();} else {renderLoggedOut();}
   await loadLeaderboard();
 }
 function updateAccount(){
@@ -30,7 +30,12 @@ function renderLoggedOut(){
   $("#entryCount").textContent="Private to your account";
   $("#leaderRows").innerHTML='<div class="empty-state">Sign in to view the leaderboard.</div>';
 }
-function openAuth(m="login"){mode=m;$("#authPanel").classList.remove("hidden");$("#authTitle").textContent=m==="login"?"Welcome back":"Create your account";$("#authSubmit").textContent=m==="login"?"Sign in":"Create account";document.querySelectorAll(".auth-tabs button").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));$("#authError").textContent="";$("#authPanel").scrollIntoView({behavior:"smooth",block:"center"});}
+function openAuth(m="login"){
+  mode=m;$("#authPanel").classList.remove("hidden");$("#authTitle").textContent=m==="login"?"Welcome back":"Create your account";$("#authSubmit").textContent=m==="login"?"Sign in":"Create account";
+  const confirm=$("#confirmPasswordLabel"), confirmInput=$("#confirmPassword");confirm.classList.toggle("hidden",m!=="register");confirmInput.required=m==="register";confirmInput.disabled=m!=="register";
+  $("#authPassword").autocomplete=m==="login"?"current-password":"new-password";
+  document.querySelectorAll(".auth-tabs button").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));$("#authError").textContent="";$("#authPanel").scrollIntoView({behavior:"smooth",block:"center"});
+}
 async function refresh(){
   if(!currentUser)return;
   const [stats,logs]=await Promise.all([
@@ -77,11 +82,12 @@ $("#closeAuth").addEventListener("click",()=>$("#authPanel").classList.add("hidd
 document.querySelectorAll(".auth-tabs button").forEach(b=>b.addEventListener("click",()=>openAuth(b.dataset.mode)));
 $("#authForm").addEventListener("submit",async e=>{
   e.preventDefault();const f=new FormData(e.target);
-  try{const data=await api(`/api/auth/${mode}`,{method:"POST",body:JSON.stringify({username:f.get("username"),password:f.get("password")})});
-    currentUser=data.user;csrfToken=data.csrfToken;updateAccount();$("#authPanel").classList.add("hidden");await refresh();await loadLeaderboard();toast(mode==="login"?"Welcome back":"Account created");
+  try{if(mode==="register"&&f.get("password")!==f.get("confirmPassword"))throw new Error("Passwords do not match.");
+    const data=await api(`/api/auth/${mode}`,{method:"POST",body:JSON.stringify({username:f.get("username"),password:f.get("password"),confirmPassword:f.get("confirmPassword")})});
+    currentUser=data.user;csrfToken=data.csrfToken;updateAccount();$("#authPanel").classList.add("hidden");await refresh();await loadLeaderboard();await loadFriends();toast(mode==="login"?"Welcome back":"Account created");
   }catch(err){$("#authError").textContent=err.message}
 });
-$("#logoutBtn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"});currentUser=null;updateAccount();renderLoggedOut();toast("Signed out");}catch(e){toast(e.message)}});
+$("#logoutBtn").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST",body:"{}"});currentUser=null;updateAccount();renderLoggedOut();$("#friendsList").innerHTML='<div class="empty-state">Sign in to manage friends.</div>';$("#incomingFriends").innerHTML='';$("#outgoingFriends").innerHTML='';toast("Signed out");}catch(e){toast(e.message)}});
 $("#closeDialog").addEventListener("click",()=>$("#logDialog").close());
 $("#cancelLog").addEventListener("click",()=>$("#logDialog").close());
 $("#logForm").addEventListener("submit",async e=>{
@@ -95,4 +101,34 @@ $("#deleteLog").addEventListener("click",async()=>{if(!editingId||!confirm("Dele
 document.querySelectorAll("#periods button").forEach(b=>b.addEventListener("click",()=>setPeriod(b.dataset.period)));
 $("#applyDates").addEventListener("click",()=>{const a=$("#fromDate").value,b=$("#toDate").value;if(!a||!b||a>b){toast("Choose a valid date range");return}range={from:new Date(a+"T00:00:00"),to:new Date(b+"T23:59:59")};if(currentUser)refresh()});
 document.querySelectorAll("#leaderTabs button").forEach(b=>b.addEventListener("click",()=>{leaderPeriod=b.dataset.period;document.querySelectorAll("#leaderTabs button").forEach(x=>x.classList.toggle("active",x===b));loadLeaderboard()}));
+
+// Password visibility controls are explicit and local to the current form.
+document.querySelectorAll('.password-toggle').forEach(btn=>btn.addEventListener('click',()=>{
+  const input=document.getElementById(btn.dataset.toggle);const showing=input.type==='text';input.type=showing?'password':'text';btn.textContent=showing?'Show':'Hide';
+}));
+async function loadFriends(){
+  if(!currentUser)return;
+  try{
+    const data=await api('/api/friends');
+    $('#friendCount').textContent=`${data.friends.length} ${data.friends.length===1?'friend':'friends'}`;
+    $('#friendsList').innerHTML=data.friends.length?data.friends.map(f=>`<div class="friend-row"><div><strong>${esc(f.username)}</strong><small>Can view each other's logged entries</small></div><div class="friend-actions"><button class="edit-btn" data-view-friend="${f.id}" data-name="${esc(f.username)}">View tracker</button><button class="edit-btn danger-text" data-remove-friend="${f.id}">Remove</button></div></div>`).join(''):'<div class="empty-state">No friends yet. Send someone a request.</div>';
+    $('#incomingFriends').innerHTML=data.incoming.length?data.incoming.map(f=>`<div class="friend-row"><strong>${esc(f.username)}</strong><div class="friend-actions"><button class="edit-btn" data-accept="${f.id}">Accept</button><button class="edit-btn" data-reject="${f.id}">Decline</button></div></div>`).join(''):'<div class="empty-state compact">No incoming requests.</div>';
+    $('#outgoingFriends').innerHTML=data.outgoing.length?data.outgoing.map(f=>`<div class="friend-row"><strong>${esc(f.username)}</strong><small>Request pending</small></div>`).join(''):'<div class="empty-state compact">No sent requests.</div>';
+    document.querySelectorAll('[data-view-friend]').forEach(b=>b.addEventListener('click',()=>viewFriend(b.dataset.viewFriend,b.dataset.name)));
+    document.querySelectorAll('[data-remove-friend]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Remove this friend? They will lose access to your tracker.'))return;try{await api(`/api/friends/${b.dataset.removeFriend}`,{method:'DELETE'});await loadFriends();$('#friendTracker').classList.add('hidden');toast('Friend removed')}catch(e){toast(e.message)}}));
+    document.querySelectorAll('[data-accept],[data-reject]').forEach(b=>b.addEventListener('click',async()=>{const action=b.hasAttribute('data-accept')?'accept':'reject';try{await api(`/api/friends/requests/${b.dataset.accept||b.dataset.reject}`,{method:'PATCH',body:JSON.stringify({action})});await loadFriends();toast(action==='accept'?'Friend request accepted':'Request declined')}catch(e){toast(e.message)}}));
+  }catch(e){$('#friendsList').innerHTML=`<div class="empty-state">${esc(e.message)}</div>`}
+}
+async function viewFriend(id,name){
+  try{const data=await api(`/api/friends/${id}/logs`);$('#friendTrackerTitle').textContent=`${name}'s recent entries`;
+    $('#friendLogs').innerHTML=data.logs.length?data.logs.map(l=>{const d=new Date(l.logged_at);const meta=[l.consistency,l.duration,l.difficulty?`Difficulty ${l.difficulty}/10`:null].filter(Boolean).join(' · ');return `<div class="log-row"><div><div class="log-date">${d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})} · ${d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</div><div class="log-meta">${esc(meta||'No optional details')}</div></div><span class="log-count">${esc(l.notes||'')}</span></div>`}).join(''):'<div class="empty-state">No entries have been shared yet.</div>';
+    $('#friendTracker').classList.remove('hidden');$('#friendTracker').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){toast(e.message)}
+}
+$('#friendForm').addEventListener('submit',async e=>{e.preventDefault();const username=new FormData(e.target).get('username');try{await api('/api/friends/requests',{method:'POST',body:JSON.stringify({username})});e.target.reset();$('#friendError').textContent='';await loadFriends();toast('Friend request sent')}catch(err){$('#friendError').textContent=err.message}});
+$('#closeFriendTracker').addEventListener('click',()=>$('#friendTracker').classList.add('hidden'));
+function exportLogs(format){if(!currentUser){openAuth('login');return;}const url=`/api/export.${format}?from=${encodeURIComponent(iso(range.from))}&to=${encodeURIComponent(iso(range.to))}`;window.location.assign(url);}
+$('#exportTxt').addEventListener('click',()=>exportLogs('txt'));
+$('#exportXlsx').addEventListener('click',()=>exportLogs('xlsx'));
+
 init().catch(e=>toast(e.message));
